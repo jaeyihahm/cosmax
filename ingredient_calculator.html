@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>원료 함량 자동 계산기</title>
+<style>
+  :root {
+    /* 메인: 네온 틸/시안 */
+    --blue: #22D3EE;
+    --blue-dark: #5EEAD4;          /* 밝은 텍스트용 틸 */
+    --blue-soft: rgba(34,211,238,.12);
+    --blue-line: rgba(34,211,238,.28);
+    /* 보조: 네온 코럴 */
+    --accent: #FF8A6B;
+    --accent-dark: #FFB29E;
+    --accent-soft: rgba(255,138,107,.12);
+    /* 배경: 딥 스페이스 */
+    --page-bg: #070B12;
+    --bg: rgba(18,26,38,.72);
+    --gray: #8DA0AE;
+    --line: rgba(255,255,255,.08);
+    --warn: #FF7A85;
+    --ok: #35E5A8;
+    --text: #DCE7EF;
+    --glow: 0 0 0 1px rgba(34,211,238,.10), 0 8px 30px rgba(0,0,0,.45), 0 0 40px rgba(34,211,238,.05);
+  }
+  * { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', 'Malgun Gothic', -apple-system, sans-serif;
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(34,211,238,.10), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(255,138,107,.08), transparent 55%),
+      linear-gradient(180deg, #070B12 0%, #05080E 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 16px 72px; }
+
+  header { margin-bottom: 26px; }
+  .brand { display: flex; align-items: center; gap: 18px; }
+  .logo {
+    flex: none;
+    width: 104px; height: 104px;
+    color: var(--text);
+    filter: drop-shadow(0 0 14px rgba(34,211,238,.4));
+  }
+  .brand-txt { min-width: 0; }
+  header h1 {
+    font-size: 1.7rem;
+    margin: 0 0 8px;
+    letter-spacing: .06em;
+    font-weight: 800;
+    background: linear-gradient(90deg, #5EEAD4, #22D3EE 55%, #7DD3FC);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 26px rgba(34,211,238,.25);
+  }
+  header p { color: var(--gray); margin: 0; font-size: .93rem; letter-spacing: .01em; }
+
+  .card {
+    position: relative;
+    background: var(--bg);
+    border: 1px solid rgba(255,255,255,.07);
+    border-radius: 16px;
+    box-shadow: var(--glow);
+    padding: 20px;
+    margin-bottom: 18px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    overflow: hidden;
+  }
+  .card::before {
+    content: ''; position: absolute; inset: 0 0 auto 0; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(34,211,238,.55), transparent);
+  }
+  .card h2 {
+    font-size: 1rem;
+    color: var(--text);
+    margin: 0 0 14px;
+    display: flex; align-items: center; gap: 10px;
+    letter-spacing: .02em;
+  }
+  .card h2 .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px;
+    background: linear-gradient(135deg, #22D3EE, #0EA5B7);
+    color: #04141A;
+    border-radius: 50%;
+    font-size: .8rem; font-weight: 800; flex: none;
+    box-shadow: 0 0 14px rgba(34,211,238,.55);
+  }
+
+  /* batch input */
+  .batch-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: .82rem; color: var(--gray); font-weight: 600; letter-spacing: .02em; }
+  input, select {
+    font: inherit;
+    padding: 10px 12px;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 9px;
+    background: rgba(255,255,255,.04);
+    color: var(--text);
+    outline: none;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  select option { background: #0C1420; color: var(--text); }
+  input::placeholder { color: #5f7180; }
+  input:focus, select:focus {
+    border-color: var(--blue);
+    background: rgba(34,211,238,.06);
+    box-shadow: 0 0 0 3px var(--blue-soft), 0 0 16px rgba(34,211,238,.25);
+  }
+  #batchTotal { width: 160px; text-align: right; font-weight: 700; color: var(--blue-dark); }
+  #batchUnit { width: 84px; }
+
+  /* ingredient table */
+  .tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; min-width: 520px; }
+  th, td { padding: 9px 8px; text-align: left; }
+  thead th {
+    font-size: .76rem;
+    color: var(--blue-dark);
+    font-weight: 700;
+    text-transform: uppercase; letter-spacing: .06em;
+    border-bottom: 1px solid var(--blue-line);
+    white-space: nowrap;
+  }
+  tbody td { border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td input { width: 100%; padding: 8px 10px; }
+  .col-name  input { min-width: 120px; }
+  .col-phase select { width: 100%; }
+  .col-pct   input { text-align: right; }
+  .num-cell { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--blue-dark); white-space: nowrap; text-shadow: 0 0 12px rgba(94,234,212,.25); }
+  .fb-cell { white-space: nowrap; font-size: .8rem; font-weight: 600; }
+  .fb-cell.fb-ok   { color: var(--ok); }
+  .fb-cell.fb-low  { color: var(--blue); }
+  .fb-cell.fb-high { color: var(--warn); }
+  .fb-cell.fb-base { color: var(--gray); }
+  .fb-cell.fb-hint { color: #6f8493; font-weight: 500; }
+  .col-fb { min-width: 130px; }
+
+  .col-del { width: 40px; text-align: center; }
+  .del-btn {
+    border: none; background: none; cursor: pointer;
+    color: var(--gray); font-size: 1.1rem; line-height: 1;
+    padding: 6px; border-radius: 6px; transition: .15s;
+  }
+  .del-btn:hover { background: rgba(255,122,133,.14); color: var(--warn); }
+
+  .add-btn {
+    margin-top: 14px;
+    border: 1px solid var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-weight: 700;
+    padding: 10px 18px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: .9rem;
+    letter-spacing: .02em;
+    transition: background .15s, box-shadow .15s;
+  }
+  .add-btn:hover { background: rgba(255,138,107,.2); box-shadow: 0 0 18px rgba(255,138,107,.3); }
+
+  /* toolbar: 검색 + 필터 */
+  .toolbar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tb-searchwrap { display: flex; gap: 8px; flex: 1; min-width: 200px; }
+  .tb-searchwrap input { flex: 1; min-width: 0; }
+  .tb-btn {
+    flex: none; border: 1px solid var(--blue-line);
+    background: var(--blue-soft); color: var(--blue-dark);
+    font-weight: 700; padding: 0 16px; border-radius: 9px;
+    cursor: pointer; font-size: .88rem; transition: .15s;
+  }
+  .tb-btn:hover { background: rgba(34,211,238,.18); box-shadow: 0 0 14px rgba(34,211,238,.25); }
+  #phaseFilter { flex: none; min-width: 120px; }
+
+  /* 입력형 추가 */
+  .add-row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .add-row input { flex: 1; min-width: 180px; }
+  .add-row .add-btn { margin-top: 0; flex: none; white-space: nowrap; }
+
+  /* 원료 빠른 조회 */
+  .lookup-row { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .lookup-row input { flex: 1; min-width: 180px; }
+  .confirm-btn {
+    flex: none; border: none;
+    background: linear-gradient(135deg, #22D3EE, #0EA5B7);
+    color: #04141A; font-weight: 800; letter-spacing: .02em;
+    padding: 0 22px; border-radius: 9px; cursor: pointer; font-size: .9rem;
+    box-shadow: 0 0 16px rgba(34,211,238,.35); transition: .15s;
+  }
+  .confirm-btn:hover { box-shadow: 0 0 24px rgba(34,211,238,.55); }
+  .confirm-btn:disabled { opacity: .55; cursor: default; box-shadow: none; }
+  .lookup-result .loading { color: var(--blue-dark); font-weight: 600; padding: 14px 2px; display: flex; align-items: center; gap: 8px; }
+  .lk-card { border: 1px solid var(--blue-line); border-radius: 12px; padding: 14px 16px; background: rgba(34,211,238,.05); }
+  .lk-card .lk-name { font-weight: 800; color: var(--blue-dark); font-size: 1.02rem; }
+  .lk-grid { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; }
+  .lk-grid div { font-size: .9rem; color: var(--text); }
+  .lk-grid span { color: var(--gray); font-size: .8rem; display: block; }
+  .lk-effects { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .lk-chip { background: var(--blue-soft); border: 1px solid var(--blue-line); color: var(--blue-dark); font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 14px; }
+  .lk-note { color: #9fb2bc; font-size: .82rem; margin-top: 8px; }
+  .lk-fail { color: var(--warn); font-weight: 600; padding: 14px 2px; }
+
+  /* results */
+  .phase-block { margin-bottom: 14px; }
+  .phase-title {
+    font-size: .78rem; font-weight: 700; color: var(--blue-dark);
+    background: var(--blue-soft);
+    border: 1px solid var(--blue-line);
+    padding: 5px 12px; border-radius: 20px;
+    display: inline-block; margin-bottom: 10px;
+    letter-spacing: .04em;
+  }
+  .result-line {
+    display: flex; justify-content: space-between;
+    padding: 7px 4px; border-bottom: 1px solid var(--line);
+    font-size: .92rem;
+  }
+  .result-line .rname { color: #B7C6D2; }
+  .result-line .rval { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--blue-dark); }
+  .subtotal {
+    display: flex; justify-content: space-between;
+    padding: 8px 4px; font-size: .86rem; color: var(--gray);
+    font-weight: 600;
+  }
+
+  .grand {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 16px; padding: 16px 18px;
+    background: linear-gradient(135deg, rgba(34,211,238,.16), rgba(14,165,183,.10));
+    border: 1px solid var(--blue-line);
+    color: var(--text);
+    border-radius: 12px;
+    font-weight: 700;
+    box-shadow: inset 0 0 30px rgba(34,211,238,.06), 0 0 20px rgba(34,211,238,.10);
+  }
+  .grand .g-pct { font-size: .95rem; color: var(--gray); }
+  .grand .g-g   { font-size: 1.25rem; font-variant-numeric: tabular-nums; color: var(--blue-dark); text-shadow: 0 0 16px rgba(94,234,212,.4); }
+
+  .alert {
+    margin-top: 12px; padding: 11px 14px; border-radius: 9px;
+    font-size: .88rem; font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+    border: 1px solid transparent;
+  }
+  .alert.ok   { background: rgba(53,229,168,.10); color: var(--ok); border-color: rgba(53,229,168,.30); }
+  .alert.warn { background: rgba(255,122,133,.10); color: var(--warn); border-color: rgba(255,122,133,.32); }
+
+  .empty { color: var(--gray); font-size: .9rem; text-align: center; padding: 24px 0; }
+
+  /* 예상 효능 */
+  .func-banner {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: var(--accent-soft); border: 1px solid rgba(255,138,107,.35);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+    box-shadow: 0 0 20px rgba(255,138,107,.10);
+  }
+  .func-banner .flabel { font-weight: 700; color: var(--accent-dark); font-size: .9rem; letter-spacing: .02em; }
+  .func-tag {
+    background: linear-gradient(135deg, #FF8A6B, #FF6B8A);
+    color: #1A0A08; font-weight: 700;
+    font-size: .82rem; padding: 4px 12px; border-radius: 20px;
+    box-shadow: 0 0 14px rgba(255,138,107,.4);
+  }
+  .benefit-item {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 12px 14px; border: 1px solid var(--line);
+    border-radius: 12px; margin-bottom: 8px;
+    background: rgba(255,255,255,.03);
+    transition: border-color .15s, background .15s;
+  }
+  .benefit-item:hover { border-color: var(--blue-line); background: rgba(34,211,238,.04); }
+  .benefit-item .b-icon { font-size: 1.25rem; line-height: 1.3; flex: none; }
+  .benefit-item .b-body { flex: 1; }
+  .benefit-item .b-name { font-weight: 700; color: var(--blue-dark); font-size: .93rem; letter-spacing: .01em; }
+  .benefit-item .b-desc { color: #AFC0CD; font-size: .84rem; margin-top: 2px; }
+  .benefit-item .b-from { color: #6f8493; font-size: .78rem; margin-top: 3px; }
+  .disclaimer { color: #667a89; font-size: .78rem; margin: 14px 0 0; line-height: 1.5; }
+
+  @media (max-width: 600px) {
+    header h1 { font-size: 1.4rem; letter-spacing: .03em; }
+    .brand { gap: 14px; }
+    .logo { width: 80px; height: 80px; }
+    .card { padding: 16px; }
+    #batchTotal { flex: 1; width: auto; }
+
+    /* 원료 테이블 → 세로 카드형으로 재배치 (가로 스크롤 제거) */
+    .tbl-scroll { overflow: visible; }
+    table { min-width: 0; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    thead { display: none; }
+
+    tbody tr {
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px 12px 10px;
+      margin-bottom: 12px;
+      background: rgba(255,255,255,.03);
+    }
+    tbody td {
+      border: none;
+      padding: 7px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    tbody td:not(.col-del)::before {
+      content: attr(data-label);
+      color: var(--gray);
+      font-size: .8rem;
+      font-weight: 600;
+      flex: none;
+    }
+    td input, .col-phase select { width: auto; flex: 1; min-width: 0; max-width: 62%; }
+    .num-cell, .fb-cell { justify-content: space-between; text-align: right; }
+    .num-cell { color: var(--blue-dark); }
+
+    /* 삭제 버튼: 카드 우상단 */
+    .col-del {
+      position: absolute; top: 6px; right: 8px;
+      width: auto; padding: 0;
+    }
+    .del-btn { font-size: 1rem; padding: 4px 8px; }
+    .col-name { padding-right: 40px; }  /* 삭제 버튼과 겹침 방지 */
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 64 64" width="104" height="104" fill="none" aria-hidden="true">
+        <!-- 튜브 -->
+        <path d="M11 22 L14 9 Q14.5 7 16.5 7 L23.5 7 Q25.5 7 26 9 L29 22 L29 46 Q29 48 27 48 L13 48 Q11 48 11 46 Z"
+              stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M15 48 L15 55 Q15 57 17 57 L23 57 Q25 57 25 55 L25 48"
+              stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <!-- 튜브 위 선버스트 (틸) -->
+        <g stroke="var(--blue)" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="20" cy="20" r="2.8"/>
+          <line x1="20" y1="14.5" x2="20" y2="12.5"/>
+          <line x1="20" y1="27.5" x2="20" y2="25.5"/>
+          <line x1="14.5" y1="20" x2="12.5" y2="20"/>
+          <line x1="27.5" y1="20" x2="25.5" y2="20"/>
+          <line x1="16.1" y1="16.1" x2="14.7" y2="14.7"/>
+          <line x1="25.3" y1="25.3" x2="23.9" y2="23.9"/>
+          <line x1="16.1" y1="23.9" x2="14.7" y2="25.3"/>
+          <line x1="25.3" y1="14.7" x2="23.9" y2="16.1"/>
+        </g>
+        <line x1="16.5" y1="31" x2="23.5" y2="31" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+        <!-- 보틀 -->
+        <rect x="44" y="17" width="8" height="9" rx="1" stroke="currentColor" stroke-width="2.4"/>
+        <path d="M42 30 Q42 26 45 26 L51 26 Q54 26 54 30 L54 54 Q54 57 51 57 L45 57 Q42 57 42 54 Z"
+              stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <!-- 브러시 (틸) -->
+        <path d="M48 27 L48 39 M45 39 L51 39 L51 45 Q51 48 48 48 Q45 48 45 45 Z"
+              stroke="var(--blue)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-txt">
+        <h1>원료 함량 자동 계산기</h1>
+        <p>처방 %를 입력하면 배치 스케일에 맞춰 원료별 칭량값과 상별 소계를 자동 환산합니다.</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- 1. 배치 총량 -->
+  <section class="card">
+    <h2><span class="num">1</span> 배치 총량</h2>
+    <div class="batch-row">
+      <div class="field">
+        <label for="batchTotal">전체 목표 용량</label>
+        <input id="batchTotal" type="number" min="0" step="any" value="500" inputmode="decimal" />
+      </div>
+      <div class="field">
+        <label for="batchUnit">단위</label>
+        <select id="batchUnit">
+          <option value="1">g</option>
+          <option value="1000">kg</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 원료 입력 -->
+  <section class="card">
+    <h2><span class="num">2</span> 원료 입력</h2>
+
+    <!-- 검색 + 필터 툴바 -->
+    <div class="toolbar">
+      <div class="tb-searchwrap">
+        <input type="text" id="searchInput" placeholder="원료명 검색 후 Enter" />
+        <button id="searchBtn" class="tb-btn" type="button">검색</button>
+      </div>
+      <select id="phaseFilter" title="상(Phase) 필터">
+        <option value="__all">전체보기</option>
+        <option value="수상">수상</option>
+        <option value="유상">유상</option>
+        <option value="첨가상">첨가상</option>
+        <option value="기타">기타</option>
+      </select>
+    </div>
+
+    <div class="tbl-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-name">원료명</th>
+            <th class="col-phase">상(Phase)</th>
+            <th class="col-pct">함량 (%)</th>
+            <th class="num-cell">칭량값 (g)</th>
+            <th class="col-fb">피드백</th>
+            <th class="col-del"></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="noResult" class="empty" style="display:none;">검색 결과가 없습니다</div>
+
+    <!-- 입력형 추가 -->
+    <div class="add-row">
+      <input type="text" id="newIngredient" placeholder="추가할 원료명 입력" />
+      <button class="add-btn" id="addRow" type="button">+ 추가</button>
+    </div>
+  </section>
+
+  <!-- 3. 결과 -->
+  <section class="card">
+    <h2><span class="num">3</span> 계산 결과 (상별 소계)</h2>
+    <div id="results"></div>
+    <div class="grand">
+      <span class="g-pct">합계 <span id="grandPct">0</span>%</span>
+      <span class="g-g"><span id="grandG">0</span> g</span>
+    </div>
+    <div id="alert" class="alert ok">✅ 합계가 정확히 100%입니다.</div>
+  </section>
+
+  <!-- 4. 예상 효능·효과 -->
+  <section class="card">
+    <h2><span class="num">4</span> 예상 효능·효과</h2>
+    <div id="functional"></div>
+    <div id="benefits"></div>
+    <p class="disclaimer">※ 입력 원료 기준의 일반적 참고 정보이며, 실제 효능·기능성 표방은 처방 함량·임상·사내 규제 검토로 최종 확인해야 합니다.</p>
+  </section>
+
+  <!-- 5. 원료 빠른 조회 -->
+  <section class="card">
+    <h2><span class="num">5</span> 원료 빠른 조회</h2>
+    <div class="lookup-row">
+      <input type="text" id="lookupInput" placeholder="예: 나이아신아마이드" />
+      <button id="lookupBtn" class="confirm-btn" type="button">확인</button>
+    </div>
+    <div id="lookupResult" class="lookup-result"><div class="empty">원료명을 입력하고 "확인"을 누르면 권장 함량·효능 정보를 보여줍니다.</div></div>
+  </section>
+</div>
+
+<script>
+  const PHASES = ['수상', '유상', '첨가상', '기타'];
+  const rowsEl = document.getElementById('rows');
+  const resultsEl = document.getElementById('results');
+
+  // 원료 권장 함량 DB (aliases는 띄어쓰기 무시 매칭) · effects: 기대 효능 태그
+  const INGREDIENTS = [
+    { keys: ['정제수', '물', 'water', 'aqua'], phase: '수상', min: 0, max: 100, base: true, note: '잔량(to 100) 기준으로 맞춤', effects: [] },
+    { keys: ['글리세린', 'glycerin', 'glycerine'], phase: '수상', min: 3, max: 10, note: '보습제', effects: ['보습'] },
+    { keys: ['부틸렌글라이콜', 'bg', 'butyleneglycol'], phase: '수상', min: 1, max: 10, note: '보습·용제', effects: ['보습'] },
+    { keys: ['프로판다이올', 'propanediol'], phase: '수상', min: 1, max: 10, note: '보습·용제', effects: ['보습'] },
+    { keys: ['소듐하이알루로네이트', '히알루론산', 'ha', 'hyaluronicacid'], phase: '수상', min: 0.01, max: 1, note: '고보습, 소량 사용', effects: ['고보습(수분장벽)', '피부 장벽 강화'] },
+    { keys: ['베타인', 'betaine'], phase: '수상', min: 0.5, max: 5, note: '보습제', effects: ['보습', '진정'] },
+    { keys: ['카보머', 'carbomer'], phase: '수상', min: 0.1, max: 1, note: '점증제, 중화 필요', effects: ['제형 안정화'] },
+    { keys: ['잔탄검', 'xanthangum'], phase: '수상', min: 0.1, max: 1, note: '천연 점증제', effects: ['제형 안정화'] },
+    { keys: ['다이소듐이디티에이', 'edta', 'disodiumedta'], phase: '수상', min: 0.02, max: 0.2, note: '금속이온 봉쇄(킬레이트)', effects: ['제형 안정화'] },
+    { keys: ['카프릴릭카프릭트라이글리세라이드', 'cct', '카프릴릭카프릭트리글리세라이드'], phase: '유상', min: 2, max: 15, note: '가벼운 에몰리언트', effects: ['피부 유연(에몰리언트)'] },
+    { keys: ['스쿠알란', 'squalane'], phase: '유상', min: 1, max: 15, note: '에몰리언트', effects: ['피부 유연(에몰리언트)', '보습', '피부 장벽 강화'] },
+    { keys: ['호호바오일', 'jojobaoil'], phase: '유상', min: 1, max: 10, note: '식물성 오일', effects: ['피부 유연(에몰리언트)', '영양 공급'] },
+    { keys: ['시어버터', '셰어버터', 'sheabutter'], phase: '유상', min: 1, max: 10, note: '리치 에몰리언트', effects: ['영양 공급', '피부 유연(에몰리언트)', '피부 장벽 강화'] },
+    { keys: ['세틸알코올', 'cetylalcohol'], phase: '유상', min: 1, max: 5, note: '점증·경도 조절', effects: ['제형 안정화'] },
+    { keys: ['스테아릴알코올', 'stearylalcohol'], phase: '유상', min: 1, max: 5, note: '점증·경도 조절', effects: ['제형 안정화'] },
+    { keys: ['세테아릴알코올', 'cetearylalcohol'], phase: '유상', min: 1, max: 5, note: '점증·경도 조절', effects: ['제형 안정화'] },
+    { keys: ['글리세릴스테아레이트', 'glycerylstearate'], phase: '유상', min: 1, max: 5, note: '유화제', effects: ['제형 안정화'] },
+    { keys: ['다이메티콘', 'dimethicone'], phase: '유상', min: 1, max: 10, note: '실리콘, 발림성', effects: ['매끄러운 사용감', '보호막 형성'] },
+    { keys: ['페녹시에탄올', 'phenoxyethanol'], phase: '첨가상', min: 0.1, max: 1, note: '방부제 (법정 상한 1%)', effects: ['보존(방부)'] },
+    { keys: ['에틸헥실글리세린', 'ethylhexylglycerin'], phase: '첨가상', min: 0.1, max: 1, note: '방부 보조', effects: ['보존(방부)'] },
+    { keys: ['헥산다이올', '1,2-헥산다이올', 'hexanediol'], phase: '첨가상', min: 0.5, max: 2, note: '방부 보조·보습', effects: ['보존(방부)', '보습'] },
+    { keys: ['나이아신아마이드', '나이아신아미드', 'niacinamide'], phase: '첨가상', min: 2, max: 5, note: '미백 기능성 고시 2~5%', functional: '미백(기능성 고시)', effects: ['미백/브라이트닝', '피지·모공 관리', '피부 장벽 강화'] },
+    { keys: ['아데노신', 'adenosine'], phase: '첨가상', min: 0.03, max: 0.04, note: '주름개선 고시 0.04%', functional: '주름 개선(기능성 고시)', effects: ['주름 개선/탄력'] },
+    { keys: ['레티놀', 'retinol'], phase: '첨가상', min: 0.04, max: 0.1, note: '주름개선, 자극 주의', functional: '주름 개선(기능성 고시)', effects: ['주름 개선/탄력'] },
+    { keys: ['향료', '향', 'fragrance', 'parfum'], phase: '첨가상', min: 0.1, max: 1, note: '기호에 따라 조정', effects: ['가향'] },
+  ];
+
+  // 효능 표시 순서 + 아이콘 + 한 줄 설명
+  const BENEFIT_META = {
+    '고보습(수분장벽)':   { icon: '💧', desc: '수분을 강하게 끌어당겨 속건조를 완화' },
+    '보습':               { icon: '💧', desc: '피부에 수분을 공급해 촉촉함 유지' },
+    '피부 장벽 강화':      { icon: '🛡️', desc: '피부 장벽을 도와 수분 손실을 줄임' },
+    '진정':               { icon: '🌿', desc: '자극받은 피부를 편안하게 진정' },
+    '미백/브라이트닝':     { icon: '✨', desc: '칙칙함을 줄이고 피부톤을 맑게' },
+    '피지·모공 관리':      { icon: '🔬', desc: '과잉 피지·모공 인상 개선에 도움' },
+    '주름 개선/탄력':      { icon: '🧬', desc: '탄력과 잔주름 개선에 도움' },
+    '피부 유연(에몰리언트)': { icon: '🧴', desc: '유분막으로 피부를 부드럽고 매끈하게' },
+    '영양 공급':           { icon: '🌰', desc: '피부에 영양·리치한 사용감 부여' },
+    '매끄러운 사용감':      { icon: '✋', desc: '발림성과 마무리 감촉을 매끄럽게' },
+    '보호막 형성':          { icon: '🛡️', desc: '표면 보호막으로 수분 증발 억제' },
+    '제형 안정화':          { icon: '⚗️', desc: '점도·유화 안정으로 제형 유지 (효능 아님)' },
+    '보존(방부)':           { icon: '🧫', desc: '미생물 오염을 막아 제품 안정 (효능 아님)' },
+    '가향':                { icon: '🌸', desc: '사용 시 향 부여' },
+  };
+  const BENEFIT_ORDER = Object.keys(BENEFIT_META);
+
+  const norm = s => s.toLowerCase().replace(/[\s\-_,]/g, '');
+  function lookupIngredient(name) {
+    const n = norm(name);
+    if (!n) return null;
+    // 정확히 일치 우선, 없으면 부분 포함 매칭
+    return INGREDIENTS.find(it => it.keys.some(k => norm(k) === n))
+        || INGREDIENTS.find(it => it.keys.some(k => n.includes(norm(k)) || norm(k).includes(n)))
+        || null;
+  }
+
+  function fmt(n) {
+    return (Math.round(n * 1000) / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 3 });
+  }
+
+  function makeRow(name = '', phase = '수상', pct = '') {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="col-name" data-label="원료명"><input type="text" class="in-name" placeholder="예: 정제수" value="${name}"></td>
+      <td class="col-phase" data-label="상(Phase)"><select class="in-phase">${
+        PHASES.map(p => `<option value="${p}"${p === phase ? ' selected' : ''}>${p}</option>`).join('')
+      }</select></td>
+      <td class="col-pct" data-label="함량 (%)"><input type="number" class="in-pct" min="0" step="any" inputmode="decimal" placeholder="0" value="${pct}"></td>
+      <td class="num-cell out-g" data-label="칭량값 (g)">0</td>
+      <td class="fb-cell out-fb" data-label="피드백"></td>
+      <td class="col-del" data-label=""><button class="del-btn" title="삭제">×</button></td>`;
+    tr.querySelectorAll('input, select').forEach(el => el.addEventListener('input', () => { calc(); applyFilter(); }));
+    tr.querySelector('.del-btn').addEventListener('click', () => { tr.remove(); calc(); applyFilter(); });
+    rowsEl.appendChild(tr);
+  }
+
+  function getBatchG() {
+    const val = parseFloat(document.getElementById('batchTotal').value) || 0;
+    const mult = parseFloat(document.getElementById('batchUnit').value) || 1;
+    return val * mult;
+  }
+
+  function calc() {
+    const batchG = getBatchG();
+    let totalPct = 0;
+    const byPhase = {}; // phase -> {items:[], pct, g}
+    const benefitMap = {};   // 효능명 -> [기여 원료명]
+    const functionalSet = {}; // 기능성 표방 -> [원료명]
+
+    rowsEl.querySelectorAll('tr').forEach(tr => {
+      const name = tr.querySelector('.in-name').value.trim() || '(무명 원료)';
+      const phase = tr.querySelector('.in-phase').value;
+      const pct = parseFloat(tr.querySelector('.in-pct').value) || 0;
+      const g = batchG * pct / 100;
+      tr.querySelector('.out-g').textContent = fmt(g);
+
+      // 원료별 피드백
+      const fbCell = tr.querySelector('.out-fb');
+      const info = lookupIngredient(tr.querySelector('.in-name').value);
+      fbCell.className = 'fb-cell out-fb';
+      if (!info) {
+        fbCell.textContent = '—';
+        fbCell.title = '등록된 권장 함량 정보가 없는 원료입니다.';
+      } else if (pct <= 0) {
+        fbCell.textContent = `권장 ${info.min}~${info.max}%`;
+        fbCell.classList.add('fb-hint');
+        fbCell.title = info.note;
+      } else if (info.base) {
+        fbCell.textContent = '기준 원료';
+        fbCell.classList.add('fb-base');
+        fbCell.title = info.note;
+      } else if (pct < info.min) {
+        fbCell.textContent = `▲ 더 (권장 ${info.min}~${info.max}%)`;
+        fbCell.classList.add('fb-low');
+        fbCell.title = `권장 ${info.min}~${info.max}% · ${info.note}\n현재 ${fmt(pct)}%로 낮습니다. 함량을 높이는 것을 고려하세요.`;
+      } else if (pct > info.max) {
+        fbCell.textContent = `▼ 줄이기 (권장 ${info.min}~${info.max}%)`;
+        fbCell.classList.add('fb-high');
+        fbCell.title = `권장 ${info.min}~${info.max}% · ${info.note}\n현재 ${fmt(pct)}%로 높습니다. 함량을 줄이는 것을 고려하세요.`;
+      } else {
+        fbCell.textContent = `✓ 적정 (${info.min}~${info.max}%)`;
+        fbCell.classList.add('fb-ok');
+        fbCell.title = `권장 ${info.min}~${info.max}% · ${info.note}`;
+      }
+
+      // 효능·기능성 수집 (실제 투입된 원료만)
+      if (info && pct > 0) {
+        (info.effects || []).forEach(e => {
+          (benefitMap[e] = benefitMap[e] || []).push(name);
+        });
+        if (info.functional) {
+          (functionalSet[info.functional] = functionalSet[info.functional] || []).push(name);
+        }
+      }
+
+      totalPct += pct;
+      if (!byPhase[phase]) byPhase[phase] = { items: [], pct: 0, g: 0 };
+      byPhase[phase].items.push({ name, pct, g });
+      byPhase[phase].pct += pct;
+      byPhase[phase].g += g;
+    });
+
+    // 결과 렌더링 (상별)
+    resultsEl.innerHTML = '';
+    const activePhases = PHASES.filter(p => byPhase[p]);
+    if (activePhases.length === 0) {
+      resultsEl.innerHTML = '<div class="empty">원료를 추가하면 상별 계산 결과가 표시됩니다.</div>';
+    } else {
+      activePhases.forEach(p => {
+        const data = byPhase[p];
+        const block = document.createElement('div');
+        block.className = 'phase-block';
+        block.innerHTML =
+          `<div class="phase-title">${p}</div>` +
+          data.items.map(it =>
+            `<div class="result-line"><span class="rname">${escapeHtml(it.name)} · ${fmt(it.pct)}%</span><span class="rval">${fmt(it.g)} g</span></div>`
+          ).join('') +
+          `<div class="subtotal"><span>소계 ${fmt(data.pct)}%</span><span>${fmt(data.g)} g</span></div>`;
+        resultsEl.appendChild(block);
+      });
+    }
+
+    // 합계
+    document.getElementById('grandPct').textContent = fmt(totalPct);
+    document.getElementById('grandG').textContent = fmt(batchG * totalPct / 100);
+
+    // 경고
+    const alert = document.getElementById('alert');
+    const diff = Math.abs(totalPct - 100);
+    if (rowsEl.children.length === 0) {
+      alert.className = 'alert warn';
+      alert.textContent = '⚠️ 원료를 입력해 주세요.';
+    } else if (diff < 0.001) {
+      alert.className = 'alert ok';
+      alert.textContent = '✅ 합계가 정확히 100%입니다.';
+    } else {
+      alert.className = 'alert warn';
+      alert.textContent = `⚠️ 합계가 ${fmt(totalPct)}%입니다. (100%까지 ${totalPct < 100 ? '부족' : '초과'} ${fmt(diff)}%)`;
+    }
+
+    renderBenefits(benefitMap, functionalSet);
+  }
+
+  function uniq(arr) { return [...new Set(arr)]; }
+
+  function renderBenefits(benefitMap, functionalSet) {
+    // 기능성 표방 배너
+    const funcEl = document.getElementById('functional');
+    const funcKeys = Object.keys(functionalSet);
+    if (funcKeys.length) {
+      funcEl.innerHTML =
+        `<div class="func-banner"><span class="flabel">기능성 표방 가능</span>` +
+        funcKeys.map(k =>
+          `<span class="func-tag" title="원료: ${escapeHtml(uniq(functionalSet[k]).join(', '))}">${escapeHtml(k)}</span>`
+        ).join('') + `</div>`;
+    } else {
+      funcEl.innerHTML = '';
+    }
+
+    // 효능 리스트 (효능 성분과 제형/보존 성분 분리해서 순서대로)
+    const benEl = document.getElementById('benefits');
+    const present = BENEFIT_ORDER.filter(b => benefitMap[b]);
+    if (!present.length) {
+      benEl.innerHTML = '<div class="empty">원료를 입력하면 예상 효능·효과가 정리됩니다.</div>';
+      return;
+    }
+    benEl.innerHTML = present.map(b => {
+      const meta = BENEFIT_META[b];
+      const from = uniq(benefitMap[b]).join(', ');
+      return `<div class="benefit-item">
+        <span class="b-icon">${meta.icon}</span>
+        <span class="b-body">
+          <span class="b-name">${escapeHtml(b)}</span>
+          <div class="b-desc">${escapeHtml(meta.desc)}</div>
+          <div class="b-from">기여 원료: ${escapeHtml(from)}</div>
+        </span>
+      </div>`;
+    }).join('');
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  // 초기 샘플 행 (샘플 처방 10종 · 합계 100%)
+  makeRow('정제수', '수상', 77.4);
+  makeRow('글리세린', '수상', 5);
+  makeRow('소듐하이알루로네이트', '수상', 0.5);
+  makeRow('카보머', '수상', 0.3);
+  makeRow('카프릴릭카프릭트라이글리세라이드', '유상', 6);
+  makeRow('세틸알코올', '유상', 2);
+  makeRow('글리세릴스테아레이트', '유상', 2);
+  makeRow('다이메티콘', '유상', 2);
+  makeRow('나이아신아마이드', '첨가상', 4);
+  makeRow('페녹시에탄올', '첨가상', 0.8);
+
+  /* ── 검색 + 필터 ── */
+  let searchKw = '';
+  function applyFilter() {
+    const ph = document.getElementById('phaseFilter').value;
+    let visible = 0;
+    rowsEl.querySelectorAll('tr').forEach(tr => {
+      const name = (tr.querySelector('.in-name').value || '').toLowerCase();
+      const phase = tr.querySelector('.in-phase').value;
+      const show = (!searchKw || name.includes(searchKw)) && (ph === '__all' || phase === ph);
+      tr.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    document.getElementById('noResult').style.display =
+      (rowsEl.children.length > 0 && visible === 0) ? '' : 'none';
+  }
+  function runSearch() {
+    searchKw = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+    applyFilter();
+  }
+  document.getElementById('searchBtn').addEventListener('click', runSearch);
+  document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') runSearch(); });
+  document.getElementById('phaseFilter').addEventListener('change', applyFilter);
+
+  /* ── 입력형 추가 ── */
+  const newIngredient = document.getElementById('newIngredient');
+  function addIngredient() {
+    const nm = newIngredient.value.trim();
+    const info = nm ? lookupIngredient(nm) : null;
+    makeRow(nm, info ? info.phase : '수상', '');
+    newIngredient.value = '';
+    calc(); applyFilter();
+  }
+  document.getElementById('addRow').addEventListener('click', addIngredient);
+  newIngredient.addEventListener('keydown', e => { if (e.key === 'Enter') addIngredient(); });
+
+  /* ── 원료 빠른 조회 (폼 입력 + 로딩) ── */
+  const lookupBtn = document.getElementById('lookupBtn');
+  const lookupInput = document.getElementById('lookupInput');
+  const lookupResult = document.getElementById('lookupResult');
+  function runLookup() {
+    const q = lookupInput.value.trim();
+    if (!q) { lookupResult.innerHTML = '<div class="lk-fail">원료명을 입력해 주세요.</div>'; return; }
+    lookupBtn.disabled = true;
+    lookupResult.innerHTML = '<div class="loading">⏳ 조회 중…</div>';
+    setTimeout(() => {
+      const info = lookupIngredient(q);
+      if (!info) {
+        lookupResult.innerHTML = `<div class="lk-fail">‘${escapeHtml(q)}’ — 등록되지 않은 원료입니다.</div>`;
+      } else {
+        const eff = (info.effects && info.effects.length) ? info.effects : ['효능 정보 없음'];
+        lookupResult.innerHTML = `<div class="lk-card">
+          <div class="lk-name">${escapeHtml(info.keys[0])}</div>
+          <div class="lk-grid">
+            <div><span>상(Phase)</span>${escapeHtml(info.phase)}</div>
+            <div><span>권장 함량</span>${info.min}~${info.max}%</div>
+            ${info.functional ? `<div><span>기능성</span>${escapeHtml(info.functional)}</div>` : ''}
+          </div>
+          <div class="lk-effects">${eff.map(e => `<span class="lk-chip">${escapeHtml(e)}</span>`).join('')}</div>
+          <div class="lk-note">💡 ${escapeHtml(info.note)}</div>
+        </div>`;
+      }
+      lookupBtn.disabled = false;
+    }, 500);
+  }
+  lookupBtn.addEventListener('click', runLookup);
+  lookupInput.addEventListener('keydown', e => { if (e.key === 'Enter') runLookup(); });
+
+  document.getElementById('batchTotal').addEventListener('input', calc);
+  document.getElementById('batchUnit').addEventListener('change', calc);
+
+  calc();
+  applyFilter();
+</script>
+</body>
+</html>
